@@ -1,0 +1,818 @@
+{
+  "generatedAt": "2026-12-26T07:05:37.160Z",
+  "node": "v22.24.0",
+  "postgres": "17.12",
+  "passed": 13,
+  "total": 13,
+  "scenarios": [
+    {
+      "id": "T1",
+      "requirement": "Concurrency",
+      "name": "40 passengers race for the same seat and exactly one wins",
+      "pass": true,
+      "ms": 1308,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "[pessimistic] exactly one hold succeeded"
+        },
+        {
+          "ok": true,
+          "text": "[pessimistic] the other 39 got 409 SEAT_UNAVAILABLE"
+        },
+        {
+          "ok": true,
+          "text": "[pessimistic] the database has one allocation for C1-12"
+        },
+        {
+          "ok": true,
+          "text": "[pessimistic] winner confirmed on C1-12"
+        },
+        {
+          "ok": true,
+          "text": "[optimistic] exactly one hold succeeded"
+        },
+        {
+          "ok": true,
+          "text": "[optimistic] the other 39 got 409 SEAT_UNAVAILABLE"
+        },
+        {
+          "ok": true,
+          "text": "[optimistic] the database has one allocation for C1-12"
+        },
+        {
+          "ok": true,
+          "text": "[optimistic] winner confirmed on C1-12"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "[pessimistic] 40 concurrent POST /api/holds for seat C1-12",
+        "responses: {\"SEAT_UNAVAILABLE\":39,\"OK\":1}; internal retries: 0",
+        "  PASS  [pessimistic] exactly one hold succeeded",
+        "  PASS  [pessimistic] the other 39 got 409 SEAT_UNAVAILABLE",
+        "  PASS  [pessimistic] the database has one allocation for C1-12",
+        "  PASS  [pessimistic] winner confirmed on C1-12",
+        "[optimistic] 40 concurrent POST /api/holds for seat C1-12",
+        "responses: {\"SEAT_UNAVAILABLE\":39,\"OK\":1}; internal retries: 0",
+        "  PASS  [optimistic] exactly one hold succeeded",
+        "  PASS  [optimistic] the other 39 got 409 SEAT_UNAVAILABLE",
+        "  PASS  [optimistic] the database has one allocation for C1-12",
+        "  PASS  [optimistic] winner confirmed on C1-12",
+        "  PASS  consistency audit: 8 invariants hold",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T2",
+      "requirement": "Inventory consistency",
+      "name": "Auto-allocation under load never oversells a class",
+      "pass": true,
+      "ms": 1062,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "exactly 5 holds (10 seats) granted"
+        },
+        {
+          "ok": true,
+          "text": "all 10 seats used, none held twice"
+        },
+        {
+          "ok": true,
+          "text": "5 distinct PNRs"
+        },
+        {
+          "ok": true,
+          "text": "10 distinct confirmed seats"
+        },
+        {
+          "ok": true,
+          "text": "sold-out class now shows WL1"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "10 seats on sale; 25 users each request 2 seats at the same moment",
+        "responses: {\"INSUFFICIENT_SEATS\":20,\"OK\":5}",
+        "  PASS  exactly 5 holds (10 seats) granted",
+        "  PASS  all 10 seats used, none held twice",
+        "All 5 winners pay and confirm at once",
+        "  PASS  5 distinct PNRs",
+        "  PASS  10 distinct confirmed seats",
+        "  PASS  sold-out class now shows WL1",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T3",
+      "requirement": "Hold expiry",
+      "name": "An expired hold frees its seat and cannot be confirmed late",
+      "pass": true,
+      "ms": 3173,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "B cannot take C1-5 while A holds it"
+        },
+        {
+          "ok": true,
+          "text": "late confirmation rejected with 410 HOLD_EXPIRED"
+        },
+        {
+          "ok": true,
+          "text": "A's payment refunded automatically (Seat hold expired before confirmation)"
+        },
+        {
+          "ok": true,
+          "text": "no booking was created"
+        },
+        {
+          "ok": true,
+          "text": "B can now hold C1-5"
+        },
+        {
+          "ok": true,
+          "text": "A's hold is recorded as EXPIRED"
+        },
+        {
+          "ok": true,
+          "text": "background sweep expires B's abandoned hold: {\"expired\":1,\"recovered\":0,\"refunded\":0,\"charted\":0}"
+        },
+        {
+          "ok": true,
+          "text": "C1-5 is free again"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "A holds C1-5 for 1 s and pays (Pe15512f9142b captured)",
+        "  PASS  B cannot take C1-5 while A holds it",
+        "1.1 s later, with no background worker running, A tries to confirm",
+        "  PASS  late confirmation rejected with 410 HOLD_EXPIRED",
+        "  PASS  A's payment refunded automatically (Seat hold expired before confirmation)",
+        "  PASS  no booking was created",
+        "  PASS  B can now hold C1-5",
+        "  PASS  A's hold is recorded as EXPIRED",
+        "  PASS  background sweep expires B's abandoned hold: {\"expired\":1,\"recovered\":0,\"refunded\":0,\"charted\":0}",
+        "  PASS  C1-5 is free again",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T4",
+      "requirement": "Duplicate requests",
+      "name": "Repeated confirmations create one booking and one charge",
+      "pass": true,
+      "ms": 1615,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "all 10 succeed with the same PNR"
+        },
+        {
+          "ok": true,
+          "text": "one request did the work, nine were replays"
+        },
+        {
+          "ok": true,
+          "text": "10 more with different keys still return that PNR"
+        },
+        {
+          "ok": true,
+          "text": "the user has exactly one booking"
+        },
+        {
+          "ok": true,
+          "text": "10 identical hold requests create one hold"
+        },
+        {
+          "ok": true,
+          "text": "10 payment requests create one payment (no double charge)"
+        },
+        {
+          "ok": true,
+          "text": "reusing a key for a different request is rejected"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "10 concurrent POST /api/bookings with the same Idempotency-Key",
+        "PNRs: 7505754417; replayed responses: 9",
+        "  PASS  all 10 succeed with the same PNR",
+        "  PASS  one request did the work, nine were replays",
+        "  PASS  10 more with different keys still return that PNR",
+        "  PASS  the user has exactly one booking",
+        "  PASS  10 identical hold requests create one hold",
+        "  PASS  10 payment requests create one payment (no double charge)",
+        "  PASS  reusing a key for a different request is rejected",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T5",
+      "requirement": "Retries and timeouts",
+      "name": "Gateway timeout, polling, then a single confirmed booking",
+      "pass": true,
+      "ms": 2550,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "gateway call answers 504 GATEWAY_TIMEOUT"
+        },
+        {
+          "ok": true,
+          "text": "confirmation refused while the payment is pending"
+        },
+        {
+          "ok": true,
+          "text": "retrying with the same key now confirms the booking"
+        },
+        {
+          "ok": true,
+          "text": "declined payment answers 402"
+        },
+        {
+          "ok": true,
+          "text": "seats stay held after a decline"
+        },
+        {
+          "ok": true,
+          "text": "a second payment attempt succeeds"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "  PASS  gateway call answers 504 GATEWAY_TIMEOUT",
+        "  PASS  confirmation refused while the payment is pending",
+        "payment after polling: CAPTURED",
+        "  PASS  retrying with the same key now confirms the booking",
+        "  PASS  declined payment answers 402",
+        "  PASS  seats stay held after a decline",
+        "  PASS  a second payment attempt succeeds",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T6",
+      "requirement": "Interrupted operations",
+      "name": "Client vanishes or the server crashes mid-booking, and nothing is half-done",
+      "pass": true,
+      "ms": 3173,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "the server completes the booking itself"
+        },
+        {
+          "ok": true,
+          "text": "the payment is linked to that PNR"
+        },
+        {
+          "ok": true,
+          "text": "the client sees a 500"
+        },
+        {
+          "ok": true,
+          "text": "no partial booking exists"
+        },
+        {
+          "ok": true,
+          "text": "the hold and its seats are intact"
+        },
+        {
+          "ok": true,
+          "text": "retrying with the same key completes the booking"
+        },
+        {
+          "ok": true,
+          "text": "a paid hold that expired unattended is closed"
+        },
+        {
+          "ok": true,
+          "text": "and its payment is refunded"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "Payment captured, but the client never confirms. Running the background sweep",
+        "  PASS  the server completes the booking itself",
+        "  PASS  the payment is linked to that PNR",
+        "Database connection is killed after the booking rows are written but before COMMIT",
+        "  PASS  the client sees a 500",
+        "  PASS  no partial booking exists",
+        "  PASS  the hold and its seats are intact",
+        "  PASS  retrying with the same key completes the booking",
+        "  PASS  a paid hold that expired unattended is closed",
+        "  PASS  and its payment is refunded",
+        "  PASS  consistency audit: 8 invariants hold",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T7",
+      "requirement": "Cancellation",
+      "name": "Cancellation releases inventory exactly once",
+      "pass": true,
+      "ms": 491,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "availability 225 -> 222 after booking 3 seats"
+        },
+        {
+          "ok": true,
+          "text": "one passenger cancelled, refund ₹1484"
+        },
+        {
+          "ok": true,
+          "text": "exactly one seat released"
+        },
+        {
+          "ok": true,
+          "text": "retry replays the same refund"
+        },
+        {
+          "ok": true,
+          "text": "cancelling them again is rejected"
+        },
+        {
+          "ok": true,
+          "text": "only one of them cancels and refunds"
+        },
+        {
+          "ok": true,
+          "text": "availability is exactly what it was at the start"
+        },
+        {
+          "ok": true,
+          "text": "two refund records in total"
+        },
+        {
+          "ok": true,
+          "text": "released seat C1-1 can be booked again"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "  PASS  availability 225 -> 222 after booking 3 seats",
+        "  PASS  one passenger cancelled, refund ₹1484",
+        "  PASS  exactly one seat released",
+        "  PASS  retry replays the same refund",
+        "  PASS  cancelling them again is rejected",
+        "8 concurrent \"cancel everyone\" requests with different keys",
+        "responses: {\"OK\":1,\"ALREADY_CANCELLED\":7}",
+        "  PASS  only one of them cancels and refunds",
+        "  PASS  availability is exactly what it was at the start",
+        "  PASS  two refund records in total",
+        "  PASS  released seat C1-1 can be booked again",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T8",
+      "requirement": "Waitlist (extension)",
+      "name": "Waitlisted passengers are confirmed automatically, in order",
+      "pass": true,
+      "ms": 911,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "train full: B is offered the waitlist"
+        },
+        {
+          "ok": true,
+          "text": "queue positions are WL 1-2 for B and WL 3 for C"
+        },
+        {
+          "ok": true,
+          "text": "one berth freed: B becomes CNF/C1/1/WS, WL 1"
+        },
+        {
+          "ok": true,
+          "text": "a newcomer cannot take the freed berth ahead of the queue"
+        },
+        {
+          "ok": true,
+          "text": "next berth completes B"
+        },
+        {
+          "ok": true,
+          "text": "C moves up to WL 1"
+        },
+        {
+          "ok": true,
+          "text": "C is confirmed after the next cancellation"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "  PASS  train full: B is offered the waitlist",
+        "B: WL 1, WL 2; C: WL 3",
+        "  PASS  queue positions are WL 1-2 for B and WL 3 for C",
+        "  PASS  one berth freed: B becomes CNF/C1/1/WS, WL 1",
+        "  PASS  a newcomer cannot take the freed berth ahead of the queue",
+        "  PASS  next berth completes B",
+        "  PASS  C moves up to WL 1",
+        "  PASS  C is confirmed after the next cancellation",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T9",
+      "requirement": "Authorization",
+      "name": "Passengers and administrators are confined to their permissions",
+      "pass": true,
+      "ms": 1075,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "no session, list bookings gives UNAUTHORIZED"
+        },
+        {
+          "ok": true,
+          "text": "forged token, list bookings gives UNAUTHORIZED"
+        },
+        {
+          "ok": true,
+          "text": "B reads A's booking gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B cancels A's booking gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B reads A's hold gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B releases A's hold gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B pays for A's hold gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B reads A's payment gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "B confirms A's hold gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger GET /api/admin/stats gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger GET /api/admin/users gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger PUT /api/admin/config gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger POST /api/admin/reset gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger POST /api/lab/tests/T1 gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "passenger promotes themself gives FORBIDDEN"
+        },
+        {
+          "ok": true,
+          "text": "registering with role=admin still creates a passenger"
+        },
+        {
+          "ok": true,
+          "text": "wrong password gives INVALID_CREDENTIALS"
+        },
+        {
+          "ok": true,
+          "text": "admin reads stats gives OK"
+        },
+        {
+          "ok": true,
+          "text": "admin cancels A's booking gives OK"
+        },
+        {
+          "ok": true,
+          "text": "admin selects an unsafe strategy gives VALIDATION"
+        },
+        {
+          "ok": true,
+          "text": "public PNR enquiry masks names (\"L** P******** 1*\")"
+        },
+        {
+          "ok": true,
+          "text": "admin disables B gives OK"
+        },
+        {
+          "ok": true,
+          "text": "B's open session after being disabled gives UNAUTHORIZED"
+        },
+        {
+          "ok": true,
+          "text": "A's token after signing out gives UNAUTHORIZED"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "no session, list bookings: 401 UNAUTHORIZED",
+        "  PASS  no session, list bookings gives UNAUTHORIZED",
+        "forged token, list bookings: 401 UNAUTHORIZED",
+        "  PASS  forged token, list bookings gives UNAUTHORIZED",
+        "B reads A's booking: 403 FORBIDDEN",
+        "  PASS  B reads A's booking gives FORBIDDEN",
+        "B cancels A's booking: 403 FORBIDDEN",
+        "  PASS  B cancels A's booking gives FORBIDDEN",
+        "B reads A's hold: 403 FORBIDDEN",
+        "  PASS  B reads A's hold gives FORBIDDEN",
+        "B releases A's hold: 403 FORBIDDEN",
+        "  PASS  B releases A's hold gives FORBIDDEN",
+        "B pays for A's hold: 403 FORBIDDEN",
+        "  PASS  B pays for A's hold gives FORBIDDEN",
+        "B reads A's payment: 403 FORBIDDEN",
+        "  PASS  B reads A's payment gives FORBIDDEN",
+        "B confirms A's hold: 403 FORBIDDEN",
+        "  PASS  B confirms A's hold gives FORBIDDEN",
+        "passenger GET /api/admin/stats: 403 FORBIDDEN",
+        "  PASS  passenger GET /api/admin/stats gives FORBIDDEN",
+        "passenger GET /api/admin/users: 403 FORBIDDEN",
+        "  PASS  passenger GET /api/admin/users gives FORBIDDEN",
+        "passenger PUT /api/admin/config: 403 FORBIDDEN",
+        "  PASS  passenger PUT /api/admin/config gives FORBIDDEN",
+        "passenger POST /api/admin/reset: 403 FORBIDDEN",
+        "  PASS  passenger POST /api/admin/reset gives FORBIDDEN",
+        "passenger POST /api/lab/tests/T1: 403 FORBIDDEN",
+        "  PASS  passenger POST /api/lab/tests/T1 gives FORBIDDEN",
+        "passenger promotes themself: 403 FORBIDDEN",
+        "  PASS  passenger promotes themself gives FORBIDDEN",
+        "  PASS  registering with role=admin still creates a passenger",
+        "wrong password: 401 INVALID_CREDENTIALS",
+        "  PASS  wrong password gives INVALID_CREDENTIALS",
+        "admin reads stats: 200 OK",
+        "  PASS  admin reads stats gives OK",
+        "admin cancels A's booking: 200 OK",
+        "  PASS  admin cancels A's booking gives OK",
+        "admin selects an unsafe strategy: 422 VALIDATION",
+        "  PASS  admin selects an unsafe strategy gives VALIDATION",
+        "  PASS  public PNR enquiry masks names (\"L** P******** 1*\")",
+        "admin disables B: 200 OK",
+        "  PASS  admin disables B gives OK",
+        "B's open session after being disabled: 401 UNAUTHORIZED",
+        "  PASS  B's open session after being disabled gives UNAUTHORIZED",
+        "A's token after signing out: 401 UNAUTHORIZED",
+        "  PASS  A's token after signing out gives UNAUTHORIZED",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T10",
+      "requirement": "Rate limiting (extension)",
+      "name": "Booking limits and per-user rate limits",
+      "pass": true,
+      "ms": 517,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "7 passengers on one ticket rejected (maximum 6)"
+        },
+        {
+          "ok": true,
+          "text": "exactly 2 pending bookings allowed, even in parallel"
+        },
+        {
+          "ok": true,
+          "text": "3 over the hold limit, 5 rate limited (429)"
+        },
+        {
+          "ok": true,
+          "text": "other users are not affected"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "  PASS  7 passengers on one ticket rejected (maximum 6)",
+        "10 simultaneous holds from one user: {\"OK\":2,\"RATE_LIMITED\":5,\"BOOKING_LIMIT\":3}",
+        "  PASS  exactly 2 pending bookings allowed, even in parallel",
+        "  PASS  3 over the hold limit, 5 rate limited (429)",
+        "  PASS  other users are not affected",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T11",
+      "requirement": "Database guarantee",
+      "name": "PostgreSQL itself refuses a double booking; berths resell by segment",
+      "pass": true,
+      "ms": 804,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "rejected by the database: conflicting key value violates exclusion constraint \"no_double_booking\""
+        },
+        {
+          "ok": true,
+          "text": "B gets the same berth C1-1 from Gwalior, where A alights"
+        },
+        {
+          "ok": true,
+          "text": "C, who overlaps both, does not"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "A books C1-1 New Delhi -> Gwalior. Trying to insert an overlapping row with raw SQL, bypassing the app",
+        "  PASS  rejected by the database: conflicting key value violates exclusion constraint \"no_double_booking\"",
+        "  PASS  B gets the same berth C1-1 from Gwalior, where A alights",
+        "  PASS  C, who overlaps both, does not",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T12",
+      "requirement": "Waitlist (extension)",
+      "name": "At charting, passengers still waitlisted are refunded in full",
+      "pass": true,
+      "ms": 791,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "nothing happens days before departure"
+        },
+        {
+          "ok": true,
+          "text": "sweep closes the waitlist"
+        },
+        {
+          "ok": true,
+          "text": "full refund of ₹1664"
+        },
+        {
+          "ok": true,
+          "text": "a second sweep does nothing"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "  PASS  nothing happens days before departure",
+        "Departure moved to 3 hours from now; chart is prepared 4 hours before",
+        "  PASS  sweep closes the waitlist",
+        "  PASS  full refund of ₹1664",
+        "  PASS  a second sweep does nothing",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    },
+    {
+      "id": "T13",
+      "requirement": "Inventory consistency",
+      "name": "Random mixed load leaves no inconsistency",
+      "pass": true,
+      "ms": 4935,
+      "assertions": [
+        {
+          "ok": true,
+          "text": "[pessimistic] no request failed unexpectedly"
+        },
+        {
+          "ok": true,
+          "text": "[optimistic] no request failed unexpectedly"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        },
+        {
+          "ok": true,
+          "text": "consistency audit: 8 invariants hold"
+        }
+      ],
+      "log": [
+        "[pessimistic] {\"OK\":234,\"ALREADY_CANCELLED\":26}",
+        "  PASS  [pessimistic] no request failed unexpectedly",
+        "[optimistic] {\"OK\":218,\"ALREADY_CANCELLED\":21}",
+        "  PASS  [optimistic] no request failed unexpectedly",
+        "The consistency audit below covers both databases.",
+        "  PASS  consistency audit: 8 invariants hold",
+        "  PASS  consistency audit: 8 invariants hold"
+      ]
+    }
+  ],
+  "comparison": [
+    {
+      "strategy": "none",
+      "users": 40,
+      "granted": 20,
+      "oversold": 19,
+      "ms": 301,
+      "retries": 0,
+      "anySeat": {
+        "granted": 40,
+        "ms": 673,
+        "p95": 647,
+        "retries": 0
+      },
+      "conflictingPairs": 427,
+      "safe": false
+    },
+    {
+      "strategy": "pessimistic",
+      "users": 40,
+      "granted": 1,
+      "oversold": 0,
+      "ms": 295,
+      "retries": 0,
+      "anySeat": {
+        "granted": 40,
+        "ms": 534,
+        "p95": 509,
+        "retries": 0
+      },
+      "conflictingPairs": 0,
+      "safe": true
+    },
+    {
+      "strategy": "optimistic",
+      "users": 40,
+      "granted": 1,
+      "oversold": 0,
+      "ms": 76,
+      "retries": 19,
+      "anySeat": {
+        "granted": 40,
+        "ms": 526,
+        "p95": 502,
+        "retries": 201
+      },
+      "conflictingPairs": 0,
+      "safe": true
+    },
+    {
+      "strategy": "constraint",
+      "users": 40,
+      "granted": 1,
+      "oversold": 0,
+      "ms": 80,
+      "retries": 19,
+      "anySeat": {
+        "granted": 4,
+        "ms": 1085,
+        "p95": 1058,
+        "retries": 290
+      },
+      "conflictingPairs": 0,
+      "safe": true
+    }
+  ]
+}

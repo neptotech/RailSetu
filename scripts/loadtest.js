@@ -1,0 +1,140 @@
+/**
+ * Load test over real HTTP. Two server processes share one database, as serverless instances do, so
+ * nothing can rely on in-process locks. Uses its own PostgreSQL schema and removes it afterwards.
+ * Usage: npm run loadtest -- [users=40] [seconds=15]
+ */
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { checkConsistency } from '../server/consistency.js';
+import { createPool } from '../server/db.js';
+import { fetchSafe, tally } from '../server/lab/client.js';
+import { createSandbox } from '../server/lab/sandbox.js';
+import { addDays, today } from '../public/shared/time.js';
+
+const users = Number(process.argv[2] ?? 40);
+const seconds = Number(process.argv[3] ?? 15);
+const PORTS = [8901, 8902];
+const samples = new Map(); // operation -> latencies in ms
+const outcomes = [];
+
+const pool = createPool();
+const sandbox = await createSandbox(pool);
+const servers = [];
+process.once('SIGINT', () => stop().then(() => process.exit(130)));
+
+async function stop() {
+  for (const s of servers) if (s.exitCode === null) s.kill();
+  await sandbox.destroy();
+  await pool.end();
+}
+
+async function startServer(port) {
+  const child = spawn(
+    process.execPath,
+    [fileURLToPath(new URL('../server/dev-server.js', import.meta.url))],
+    {
+      env: { ...process.env, PORT: String(port), DB_SCHEMA: sandbox.schema },
+      stdio: ['ignore', 'pipe', 'inherit'],
+    },
+  );
+  servers.push(child);
+  const ready = once(child.stdout, 'data');
+  const failed = once(child, 'exit').then(() => {
+    throw new Error(`Server on port ${port} did not start`);
+  });
+  await Promise.race([ready, failed]);
+  failed.catch(() => {}); // a later exit is the normal shutdown
+}
+
+const percentile = (sorted, p) => Math.round(sorted[Math.max(0, Math.ceil(sorted.length * p) - 1)]);
+
+try {
+  // The sandbox overrides settings in memory; the servers read them from the database.
+  await sandbox.db.query('INSERT INTO ~settings (config) VALUES ($1)', [
+    JSON.stringify({ rateLimitPerMin: 1000, maxActiveHolds: 10 }),
+  ]);
+  for (const port of PORTS) await startServer(port);
+
+  const accounts = await sandbox.users(users);
+  const clients = accounts.map((a, i) => fetchSafe(fetch, a.token, `http://localhost:${PORTS[i % 2]}`));
+  const timed = async (name, promise) => {
+    const started = performance.now();
+    const result = await promise;
+    if (!samples.has(name)) samples.set(name, []);
+    samples.get(name).push(performance.now() - started);
+    outcomes.push(result);
+    return result;
+  };
+  const passengers = [{ name: 'Load Tester', age: 30, gender: 'F' }];
+  const journey = { trainNo: '12002', from: 'NDLS', to: 'BPL', cls: 'CC' };
+
+  // 1. Everyone wants the same seat, half through each server.
+  const race = await Promise.all(
+    clients.map((c) => c.hold({ ...journey, date: addDays(today(), 20), passengers, seatIds: ['C1-7'] })),
+  );
+  const sameSeat = tally(race);
+  console.log('Same seat through two servers:', JSON.stringify(sameSeat));
+
+  // 2. Mixed traffic: search, hold, pay, confirm, and cancel one booking in five.
+  const started = performance.now();
+  const deadline = started + seconds * 1000;
+  await Promise.all(
+    clients.map(async (c, i) => {
+      for (let n = 0; performance.now() < deadline; n++) {
+        const date = addDays(today(), 2 + ((i + n) % 10));
+        await timed('search', c.call('GET', `/api/trains/search?from=NDLS&to=BPL&date=${date}`));
+        const hold = await timed('hold', c.hold({ ...journey, date, passengers }));
+        if (!hold.ok) continue;
+        const payment = await timed('pay', c.pay(hold.data.id));
+        if (!payment.ok) continue;
+        await timed('gateway', c.gateway(payment.data.id, 'success'));
+        const booking = await timed('confirm', c.confirm(hold.data.id, payment.data.id));
+        if (booking.ok && n % 5 === 0) await timed('cancel', c.cancel(booking.data.pnr));
+      }
+    }),
+  );
+  const elapsed = (performance.now() - started) / 1000;
+
+  const { ok: consistent, checks } = await checkConsistency(sandbox.engine);
+  const counts = tally(outcomes);
+  const serverErrors = outcomes.filter((r) => r.status >= 500).length;
+  const operations = [...samples].map(([name, list]) => {
+    const sorted = list.toSorted((a, b) => a - b);
+    return {
+      name,
+      requests: list.length,
+      p50: percentile(sorted, 0.5),
+      p95: percentile(sorted, 0.95),
+      p99: percentile(sorted, 0.99),
+    };
+  });
+  const perSecond = Math.round(outcomes.length / elapsed);
+  console.table(operations);
+  console.log(`${outcomes.length} requests, ${perSecond} per second. Responses: ${JSON.stringify(counts)}`);
+  for (const c of checks) if (c.violations) console.error(`VIOLATED: ${c.name} (${c.violations})`);
+  console.log(consistent ? `All ${checks.length} invariants hold.` : 'The data is inconsistent.');
+
+  const markdown = `# Load test
+
+Generated by \`npm run loadtest\` on ${new Date().toISOString()}: ${users} users for ${Math.round(elapsed)} s over HTTP,
+against two server processes sharing one PostgreSQL database, all on one computer. Hosted figures will differ,
+because every query then crosses a network.
+
+- Same seat requested by ${users} users at once through both servers: \`${JSON.stringify(sameSeat)}\`
+- Mixed traffic: ${outcomes.length} requests, ${perSecond} per second, ${serverErrors} server errors
+- Responses: \`${JSON.stringify(counts)}\`
+- Audit afterwards: ${consistent ? `all ${checks.length} invariants hold` : '**violations found**'}
+
+| Operation | Requests | p50 | p95 | p99 |
+| --- | --- | --- | --- | --- |
+${operations.map((o) => `| ${o.name} | ${o.requests} | ${o.p50} ms | ${o.p95} ms | ${o.p99} ms |`).join('\n')}
+`;
+  const dir = new URL('../docs/evidence/', import.meta.url);
+  await mkdir(dir, { recursive: true });
+  await writeFile(new URL('LOADTEST.md', dir), markdown);
+  if (!consistent || serverErrors || sameSeat.OK !== 1) process.exitCode = 1;
+} finally {
+  await stop();
+}

@@ -1,0 +1,31 @@
+{
+  "name": "railsetu",
+  "version": "1.0.0",
+  "private": true,
+  "description": "RailSetu - railway ticket reservation system (METIS Winter Project, IIT Gandhinagar)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env server/dev-server.js",
+    "db:up": "docker run -d --name railsetu-pg -e POSTGRES_PASSWORD=railsetu -e POSTGRES_DB=railsetu -p 127.0.0.1:5433:5432 postgres:17-alpine",
+    "db:setup": "node --env-file-if-exists=.env scripts/setup-db.js",
+    "test": "node --env-file-if-exists=.env --test --test-concurrency=4 tests/*.test.js",
+    "evidence": "node --env-file-if-exists=.env scripts/evidence.js",
+    "loadtest": "node --env-file-if-exists=.env scripts/loadtest.js",
+    "docs:api": "node scripts/api-docs.js",
+    "format": "prettier --write server netlify scripts tests public/js public/shared public/css"
+  },
+  "prettier": {
+    "printWidth": 110,
+    "singleQuote": true
+  },
+  "dependencies": {
+    "pg": "^8.23.1",
+    "qrcode-generator": "^2.0.4"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}

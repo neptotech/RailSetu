@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailSetu · Railway Ticket Reservation System</title>
+<meta name="description" content="RailSetu — an IRCTC-style railway ticket reservation system with seat holds, concurrency control, waitlists and cancellations. Academic project.">
+<meta name="theme-color" content="#1d3b6f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='10' fill='%231d3b6f'/%3E%3Cpath d='M14 31L18 9M26 31L22 9' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M15 26h10M16 20h8M17 14h6' stroke='white' stroke-width='1.8' stroke-linecap='round'/%3E%3Cpath d='M8 31Q20 24 32 31' stroke='%23e07a2f' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<script src="/js/theme.js"></script>
+<link rel="stylesheet" href="/css/app.css">
+<script type="module" src="/js/main.js"></script>
+</head>
+<body>
+<div class="topstrip"><div class="wrap"><span>Academic project · METIS Winter Project, IIT Gandhinagar · Not affiliated with Indian Railways or IRCTC · Payments are simulated</span><span id="clock" class="mono"></span></div></div>
+<header class="hdr">
+  <div class="wrap hdr-in">
+    <a href="#/" class="brand" aria-label="RailSetu home">
+      <svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="var(--primary)"/><path d="M14 31L18 9M26 31L22 9" stroke="var(--on-primary)" stroke-width="2.4" stroke-linecap="round"/><path d="M15 26h10M16 20h8M17 14h6" stroke="var(--on-primary)" stroke-width="1.8" stroke-linecap="round" opacity=".85"/><path d="M8 31Q20 24 32 31" stroke="var(--accent)" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>
+      <div><b>RailSetu</b><small>Railway Ticket Reservation System</small></div>
+    </a>
+    <nav class="main" id="nav">
+      <a href="#/" data-r="">Book Ticket</a>
+      <a href="#/pnr" data-r="pnr">PNR Status</a>
+      <a href="#/bookings" data-r="bookings">My Bookings</a>
+      <a href="#/lab" data-r="lab">Test Lab</a>
+      <a href="#/docs" data-r="docs">API Docs</a>
+      <a href="#/admin" data-r="admin" id="navAdmin" class="hidden">Admin</a>
+    </nav>
+    <div class="hdr-act">
+      <span class="live" id="live" title="Availability refreshes by itself when anyone books or cancels"><i></i>Live</span>
+      <button class="icon-btn" id="themeBtn" aria-label="Toggle dark mode"></button>
+      <div class="acct" id="acct"></div>
+      <button class="icon-btn mobile-only" id="menuBtn" aria-label="Menu"></button>
+    </div>
+  </div>
+</header>
+<main id="app" class="wrap" tabindex="-1"></main>
+<footer><div class="wrap">
+  <span>© RailSetu — Railway Ticket Reservation System · built for the METIS Winter Project (AWDC, IIT Gandhinagar)</span>
+  <span><a href="#/docs">Architecture &amp; API</a> · <a href="#/lab">Test evidence</a> · <a href="#/pnr">PNR enquiry</a></span>
+</div></footer>
+<div id="toasts" aria-live="polite"></div>
+<div id="modalRoot"></div>
+<noscript>RailSetu needs JavaScript to search and book.</noscript>
+</body>
+</html>
